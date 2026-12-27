@@ -41,17 +41,33 @@ export type UserProfileResponse = {
 };
 
 export function toUserProfileResponse(
-    profile: UserProfile
-):UserProfileResponse{
-    const {user, clerkEmail, clerkFullName } = profile;
+  profile: UserProfile
+): UserProfileResponse {
+  console.log("[USER TYPES] Mapping user profile response");
 
-    return {
-        id: user.id,
-        clerkUserId: user.clerkUserId,
-        email: clerkEmail ?? null,
-        displayName: user.displayName ?? clerkFullName,
-        handle: user.handle ?? null,
-        avatarUrl: user.avatarUrl ?? null,
-        bio: user.bio ?? null,
+  try {
+    const { user, clerkEmail, clerkFullName } = profile;
+
+    const response: UserProfileResponse = {
+      id: user.id,
+      clerkUserId: user.clerkUserId,
+      email: clerkEmail ?? null,
+      displayName: user.displayName ?? clerkFullName,
+      handle: user.handle ?? null,
+      avatarUrl: user.avatarUrl ?? null,
+      bio: user.bio ?? null,
     };
+
+    console.log("[USER TYPES] Profile response mapped successfully:", {
+      userId: response.id,
+      hasEmail: Boolean(response.email),
+      hasDisplayName: Boolean(response.displayName),
+    });
+
+    return response;
+
+  } catch (error) {
+    console.error("[USER TYPES] Profile mapping failed:", error);
+    throw error;
+  }
 }
