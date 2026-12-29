@@ -13,6 +13,7 @@ import {
   parseThreadListFilter,
 } from "../modules/threads/threadRepository.js";
 
+import { listRepliesForThread } from "../modules/threads/repliesRepository.js";
 import { getUserFromClerk } from "../modules/users/userService.js";
 
 export const threadRouter = Router();
@@ -145,5 +146,45 @@ threadRouter.get("/threads", async (req, res, next) => {
     });
   } catch (err) {
     next(err);
+  }
+});
+
+// Replies & Likes Endpoints
+// GET: List Replies for a Thread
+threadRouter.get("/threads/:threadId/replies", async (req, res, next) => {
+  const threadId = Number(req.params.threadId);
+
+  try {
+    logger.debug(`Fetching Replies of ThreadId:${threadId}`)
+
+    if (!Number.isInteger(threadId) || threadId <= 0) {
+      throw new BadRequestError("Invalid Thread Id");
+    }
+
+    const auth = getAuth(req);
+
+    logger.debug(
+  `Checking authentication (threadId: ${threadId}, userId: ${auth.userId})`
+);
+
+    if (!auth.userId) {
+      throw new UnauthorizedError("Unauthorized");
+    }
+
+    const replies = await listRepliesForThread(threadId);
+
+    logger.debug(
+      `Replies getched suceesfully( threadId:${threadId}, replyCount:${replies.length})`
+    );
+
+    res.json({ data: replies });
+  } catch (error) {
+     logger.error(
+    `Failed to fetch thread replies (threadId: ${threadId}): ${
+      error instanceof Error ? error.stack : String(error)
+    }`
+  );
+
+    next(error);
   }
 });
