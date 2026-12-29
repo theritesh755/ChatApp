@@ -1,5 +1,5 @@
 import { query } from "../../db/db.js";
-import { BadRequestError } from "../../lib/error.js";
+import { BadRequestError, NotFoundError } from "../../lib/error.js";
 import { logger } from "../../lib/logger.js";
 
 export async function listRepliesForThread(threadId: number) {
@@ -101,4 +101,32 @@ export async function createReply(params: {
       handle: (replyRow.author_handle as string) ?? null,
     },
   };
+}
+
+export async function findReplyAuthor(replyId: number){
+  const result = await query(
+    `
+      SELECT author_user_id
+      FROM replies
+      WHERE id = $1
+      LIMIT 1
+    `,
+    [replyId]
+  );
+
+  const row = result.rows[0];
+  if(!row){
+    throw new NotFoundError("Reply not found!!!");
+  }
+  return row.author_user_id as number;
+}
+
+export async function deleteReplyById(replyId: number){
+  await query(
+    `
+      DELETE FROM replies
+      WHERE id = $1
+    `,
+    [replyId]
+  );
 }

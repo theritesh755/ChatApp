@@ -14,7 +14,11 @@ import {
   parseThreadListFilter,
 } from "../modules/threads/threadRepository.js";
 
-import { listRepliesForThread, createReply } from "../modules/threads/repliesRepository.js";
+import { listRepliesForThread, 
+  createReply,
+  findReplyAuthor,
+  deleteReplyById,
+} from "../modules/threads/repliesRepository.js";
 import { getUserFromClerk } from "../modules/users/userService.js";
 
 export const threadRouter = Router();
@@ -239,6 +243,42 @@ threadRouter.post("/threads/:threadId/replies", requireAuthAPi, async (req, res,
     res.status(201).json({ data: reply });
   } catch (error) {
     logger.error("Failed to create reply", error);
+    next(error);
+  }
+});
+
+
+threadRouter.delete("/replies/:replyId", async(req,res,next)=>{
+  try{
+    const auth = getAuth(req);
+    if(!auth.userId){
+      throw new UnauthorizedError("Unauthorized");
+    }
+
+    const replyId = Number(req.params.replyId);
+    if(!Number.isInteger(replyId) || replyId <= 0){
+      throw new BadRequestError("Invalid replyId");
+    }
+
+    const profile = await getUserFromClerk(auth.userId);
+    const authorUserId = await findReplyAuthor(replyId);
+
+
+    if(authorUserId !== profile.user.id){
+      throw new UnauthorizedError("You can only delete your own replies");
+    }
+
+    await deleteReplyById(replyId);
+
+    // res.status(204).send();
+    
+
+    res.status(200).json({
+      success: true,
+      message: "Reply deleted successfully",
+    });
+        
+  }catch(error){
     next(error);
   }
 });
