@@ -13,7 +13,7 @@ import {
   parseThreadListFilter,
 } from "../modules/threads/threadRepository.js";
 
-import { listRepliesForThread } from "../modules/threads/repliesRepository.js";
+import { listRepliesForThread, createReply } from "../modules/threads/repliesRepository.js";
 import { getUserFromClerk } from "../modules/users/userService.js";
 
 export const threadRouter = Router();
@@ -185,6 +185,57 @@ threadRouter.get("/threads/:threadId/replies", async (req, res, next) => {
     }`
   );
 
+    next(error);
+  }
+});
+
+// POST: Create Reply
+threadRouter.post("/threads/:threadId/replies", async (req, res, next) => {
+  try {
+    logger.debug("Creating reply request received");
+
+    const auth = getAuth(req);
+
+    logger.debug(`Checking authentication: ${auth.userId ? "Authenticated" : "Unauthenticated"}`);
+
+    if (!auth.userId) {
+      throw new UnauthorizedError("Unauthorized");
+    }
+
+    const threadId = Number(req.params.threadId);
+
+    logger.debug(`Validating threadId: ${threadId}`);
+
+    if (!Number.isInteger(threadId) || threadId <= 0) {
+      throw new BadRequestError("Invalid thread Id");
+    }
+
+    const bodyRaw =
+      typeof req.body?.body === "string" ? req.body.body : "";
+
+    logger.debug(`Validating reply body length: ${bodyRaw.trim().length}`);
+
+    if (bodyRaw.trim().length <= 2) {
+      throw new BadRequestError("Reply is too short!");
+    }
+
+    logger.debug(`Fetching user profile for Clerk ID: ${auth.userId}`);
+
+    const profile = await getUserFromClerk(auth.userId);
+
+    logger.debug(`Creating reply for userId: ${profile.user.id}, threadId: ${threadId}`);
+
+    const reply = await createReply({
+      threadId,
+      authorUserId: profile.user.id,
+      body: bodyRaw.trim(),
+    });
+
+    logger.info(`Reply created successfully. Reply ID: ${reply.id}`);
+
+    res.status(201).json({ data: reply });
+  } catch (error) {
+    logger.error("Failed to create reply", error);
     next(error);
   }
 });
