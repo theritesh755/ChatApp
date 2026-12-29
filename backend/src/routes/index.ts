@@ -12,6 +12,6 @@ apiRouter.use("/me", (req, _res, next) => {
   next();
 }, userRouter);
 
-apiRouter.use("/threads", threadRouter);
+apiRouter.use("/", threadRouter);
 
 logger.info("API routes registered successfully");

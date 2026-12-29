@@ -49,6 +49,7 @@ threadRouter.post("/threads", async (req, res, next) => {
 
     const auth = getAuth(req);
 
+
     if (!auth.userId) {
       throw new UnauthorizedError("Unauthorized");
     }
@@ -59,7 +60,7 @@ threadRouter.post("/threads", async (req, res, next) => {
       logger.debug("Thread creation validation failed", {
         errors: parsedBody.error.flatten(),
       });
-
+   
       throw new BadRequestError("Invalid thread details");
     }
 
@@ -103,9 +104,15 @@ threadRouter.get("/threads/:threadId", async (req, res, next) => {
       throw new UnauthorizedError("Unauthorized");
     }
 
+
+
     const profile = await getUserFromClerk(auth.userId);
 
+    console.log(" Profile fetched");
+
     const thread = await getThreadById(threadId);
+
+    console.log(" Thread fetched");
 
     res.json({
       data: {
@@ -114,9 +121,11 @@ threadRouter.get("/threads/:threadId", async (req, res, next) => {
       },
     });
   } catch (err) {
+    console.error("GET THREAD ERROR:", err);
     next(err);
   }
 });
+
 
 // GET: List Threads
 threadRouter.get("/threads", async (req, res, next) => {
