@@ -153,3 +153,18 @@ export async function likeThreadOnce(params:{
       throw error;
   }
 }
+
+export async function removeThreadOnce(params: {
+  threadId : number,
+  userId : number,
+}){
+  const { threadId, userId } = params;
+
+  await query(
+    `
+      DELETE FROM thread_reactions
+      WHERE thread_id = $1 AND user_id = $2
+    `,
+  [threadId, userId]
+  );
+}

@@ -18,7 +18,8 @@ import { listRepliesForThread,
   createReply,
   findReplyAuthor,
   deleteReplyById,
-  likeThreadOnce
+  likeThreadOnce,
+  removeThreadOnce
 } from "../modules/threads/repliesRepository.js";
 import { getUserFromClerk } from "../modules/users/userService.js";
 
@@ -277,3 +278,28 @@ threadRouter.post("/threads/:threadId/like", async (req, res, next) => {
     next(error);
   }
 });
+
+
+threadRouter.delete("/threads/:threadId/like", async(req, res, next)=>{
+  try{
+    const auth = getAuth(req);
+
+    if(!auth.userId){
+      throw new UnauthorizedError('Unathorized');
+    }
+    const threadId = Number(req.params.threadId);
+    if(!Number.isInteger(threadId) || threadId <= 0){
+      throw new BadRequestError("Invalid thread Id");
+    }
+    const profile = await getUserFromClerk(auth.userId);
+
+    await removeThreadOnce({
+      threadId,
+      userId: profile.user.id,
+    });
+
+    res.status(204).send();
+  }catch(error){
+    next(error);
+  }
+})
