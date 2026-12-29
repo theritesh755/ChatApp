@@ -4,6 +4,7 @@ import { getAuth } from "@clerk/express";
 
 import { logger } from "../lib/logger.js";
 import { UnauthorizedError, BadRequestError } from "../lib/error.js";
+import { requireAuthAPi } from "../middleware/requireAuthApi.js";
 
 import {
   listCategories,
@@ -13,6 +14,13 @@ import {
   parseThreadListFilter,
 } from "../modules/threads/threadRepository.js";
 
+import { listRepliesForThread, 
+  createReply,
+  findReplyAuthor,
+  deleteReplyById,
+  likeThreadOnce,
+  removeThreadOnce
+} from "../modules/threads/repliesRepository.js";
 import { getUserFromClerk } from "../modules/users/userService.js";
 
 export const threadRouter = Router();
@@ -43,7 +51,7 @@ threadRouter.get("/categories", async (_req, res, next) => {
 });
 
 // POST: Create Thread
-threadRouter.post("/threads", async (req, res, next) => {
+threadRouter.post("/threads",requireAuthAPi, async (req, res, next) => {
   try {
     logger.debug("Thread creation request received");
 
@@ -147,3 +155,179 @@ threadRouter.get("/threads", async (req, res, next) => {
     next(err);
   }
 });
+
+// Replies & Likes Endpoints
+// GET: List Replies for a Thread
+threadRouter.get("/threads/:threadId/replies", async (req, res, next) => {
+  const threadId = Number(req.params.threadId);
+
+  try {
+    logger.debug(`Fetching Replies of ThreadId:${threadId}`)
+
+    if (!Number.isInteger(threadId) || threadId <= 0) {
+      throw new BadRequestError("Invalid Thread Id");
+    }
+
+    const auth = getAuth(req);
+
+    logger.debug(
+  `Checking authentication (threadId: ${threadId}, userId: ${auth.userId})`
+);
+
+    if (!auth.userId) {
+      throw new UnauthorizedError("Unauthorized");
+    }
+
+    const replies = await listRepliesForThread(threadId);
+
+    logger.debug(
+      `Replies getched suceesfully( threadId:${threadId}, replyCount:${replies.length})`
+    );
+
+    res.json({ data: replies });
+  } catch (error) {
+     logger.error(
+    `Failed to fetch thread replies (threadId: ${threadId}): ${
+      error instanceof Error ? error.stack : String(error)
+    }`
+  );
+
+    next(error);
+  }
+});
+
+// POST: Create Reply
+threadRouter.post("/threads/:threadId/replies", requireAuthAPi, async (req, res, next) => {
+  try {
+    logger.debug("Creating reply request received");
+
+    const auth = getAuth(req);
+
+    logger.debug(`Checking authentication: ${auth.userId ? "Authenticated" : "Unauthenticated"}`);
+
+    if (!auth.userId) {
+      throw new UnauthorizedError("Unauthorized");
+    }
+    logger.debug(`Auth userId: ${auth.userId}`);
+    logger.debug(`Auth sessionId: ${auth.sessionId}`);
+
+    const threadId = Number(req.params.threadId);
+
+    logger.debug(`Validating threadId: ${threadId}`);
+
+    if (!Number.isInteger(threadId) || threadId <= 0) {
+      throw new BadRequestError("Invalid thread Id");
+    }
+
+    const bodyRaw =
+      typeof req.body?.body === "string" ? req.body.body : "";
+
+    logger.debug(`Validating reply body length: ${bodyRaw.trim().length}`);
+
+    if (bodyRaw.trim().length <= 2) {
+      throw new BadRequestError("Reply is too short!");
+    }
+
+    logger.debug(`Fetching user profile for Clerk ID: ${auth.userId}`);
+
+    const profile = await getUserFromClerk(auth.userId);
+
+    logger.debug(`Creating reply for userId: ${profile.user.id}, threadId: ${threadId}`);
+
+    const reply = await createReply({
+      threadId,
+      authorUserId: profile.user.id,
+      body: bodyRaw.trim(),
+    });
+
+    logger.info(`Reply created successfully. Reply ID: ${reply.id}`);
+
+    res.status(201).json({ data: reply });
+  } catch (error) {
+    logger.error("Failed to create reply", error);
+    next(error);
+  }
+});
+
+
+threadRouter.delete("/replies/:replyId", async (req, res, next) => {
+  try {
+    const auth = getAuth(req);
+    if (!auth.userId) {
+      throw new UnauthorizedError("Unauthorized");
+    }
+
+    const replyId = Number(req.params.replyId);
+    if (!Number.isInteger(replyId) || replyId <= 0) {
+      throw new BadRequestError("Invalid replyId");
+    }
+
+    const profile = await getUserFromClerk(auth.userId);
+    const authorUserId = await findReplyAuthor(replyId);
+
+    if (authorUserId !== profile.user.id) {
+      throw new UnauthorizedError("You can only delete your own replies");
+    }
+
+    await deleteReplyById(replyId);
+
+    res.status(204).send();
+  } catch (e) {
+    next(e);
+  }
+});
+
+threadRouter.post("/threads/:threadId/like", async (req, res, next) => {
+  try {
+    const auth = getAuth(req);
+
+    if (!auth.userId) {
+      throw new UnauthorizedError("Unauthorized");
+    }
+
+    const threadId = Number(req.params.threadId);
+
+    if (!Number.isInteger(threadId) || threadId <= 0) {
+      throw new BadRequestError("Invalid Thread ID");
+    }
+
+    const profile = await getUserFromClerk(auth.userId);
+
+    logger.debug(`PostgreSQL User ID: ${profile.user.id}`);
+    logger.debug(`User ID Type: ${typeof profile.user.id}`);
+
+    await likeThreadOnce({
+      threadId,
+      userId: profile.user.id,
+    });
+
+    res.status(204).send();
+  } catch (error) {
+    next(error);
+  }
+});
+
+
+threadRouter.delete("/threads/:threadId/like", async(req, res, next)=>{
+  try{
+    const auth = getAuth(req);
+
+    if(!auth.userId){
+      throw new UnauthorizedError('Unathorized');
+    }
+    const threadId = Number(req.params.threadId);
+    if(!Number.isInteger(threadId) || threadId <= 0){
+      throw new BadRequestError("Invalid thread Id");
+    }
+    const profile = await getUserFromClerk(auth.userId);
+
+    await removeThreadOnce({
+      threadId,
+      userId: profile.user.id,
+    });
+
+    res.status(204).send();
+  }catch(error){
+    next(error);
+  }
+})
