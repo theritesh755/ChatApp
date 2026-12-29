@@ -18,6 +18,7 @@ import { listRepliesForThread,
   createReply,
   findReplyAuthor,
   deleteReplyById,
+  likeThreadOnce
 } from "../modules/threads/repliesRepository.js";
 import { getUserFromClerk } from "../modules/users/userService.js";
 
@@ -247,38 +248,32 @@ threadRouter.post("/threads/:threadId/replies", requireAuthAPi, async (req, res,
   }
 });
 
-
-threadRouter.delete("/replies/:replyId", async(req,res,next)=>{
-  try{
+threadRouter.post("/threads/:threadId/like", async (req, res, next) => {
+  try {
     const auth = getAuth(req);
-    if(!auth.userId){
+
+    if (!auth.userId) {
       throw new UnauthorizedError("Unauthorized");
     }
 
-    const replyId = Number(req.params.replyId);
-    if(!Number.isInteger(replyId) || replyId <= 0){
-      throw new BadRequestError("Invalid replyId");
+    const threadId = Number(req.params.threadId);
+
+    if (!Number.isInteger(threadId) || threadId <= 0) {
+      throw new BadRequestError("Invalid Thread ID");
     }
 
     const profile = await getUserFromClerk(auth.userId);
-    const authorUserId = await findReplyAuthor(replyId);
 
+    logger.debug(`PostgreSQL User ID: ${profile.user.id}`);
+    logger.debug(`User ID Type: ${typeof profile.user.id}`);
 
-    if(authorUserId !== profile.user.id){
-      throw new UnauthorizedError("You can only delete your own replies");
-    }
-
-    await deleteReplyById(replyId);
-
-    // res.status(204).send();
-    
-
-    res.status(200).json({
-      success: true,
-      message: "Reply deleted successfully",
+    await likeThreadOnce({
+      threadId,
+      userId: profile.user.id,
     });
-        
-  }catch(error){
+
+    res.status(204).send();
+  } catch (error) {
     next(error);
   }
 });

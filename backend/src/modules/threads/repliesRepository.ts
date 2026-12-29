@@ -130,3 +130,26 @@ export async function deleteReplyById(replyId: number){
     [replyId]
   );
 }
+
+
+export async function likeThreadOnce(params:{
+  threadId: number;
+  userId: number;
+}){
+  const { threadId, userId} = params;
+
+  try{
+
+    await query(
+      `
+        INSERT INTO thread_reactions (thread_id, user_id)
+        VALUES ($1, $2)
+        ON CONFLICT (thread_id, user_id) DO NOTHING
+      `,
+      [threadId, userId]
+    )
+  }catch(error){
+      logger.error("Like thread database error:", error);
+      throw error;
+  }
+}
