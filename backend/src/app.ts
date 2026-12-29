@@ -9,8 +9,6 @@ import { apiRouter } from "./routes/index.js";
 export function createApp() {
   const app = express();
 
-  app.use(clerkMiddleware());
-
   app.use(helmet());
 
   app.use(
@@ -21,7 +19,13 @@ export function createApp() {
   );
 
   app.use(express.json());
-  app.use(express.urlencoded({extended: true}));
+  app.use(express.urlencoded({ extended: true }));
+
+  app.use(
+    clerkMiddleware({
+      authorizedParties: ["http://localhost:3000"],
+    })
+  );
 
   app.use("/api", apiRouter);
 

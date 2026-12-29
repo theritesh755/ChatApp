@@ -4,6 +4,7 @@ import { getAuth } from "@clerk/express";
 
 import { logger } from "../lib/logger.js";
 import { UnauthorizedError, BadRequestError } from "../lib/error.js";
+import { requireAuthAPi } from "../middleware/requireAuthApi.js";
 
 import {
   listCategories,
@@ -44,7 +45,7 @@ threadRouter.get("/categories", async (_req, res, next) => {
 });
 
 // POST: Create Thread
-threadRouter.post("/threads", async (req, res, next) => {
+threadRouter.post("/threads",requireAuthAPi, async (req, res, next) => {
   try {
     logger.debug("Thread creation request received");
 
@@ -190,7 +191,7 @@ threadRouter.get("/threads/:threadId/replies", async (req, res, next) => {
 });
 
 // POST: Create Reply
-threadRouter.post("/threads/:threadId/replies", async (req, res, next) => {
+threadRouter.post("/threads/:threadId/replies", requireAuthAPi, async (req, res, next) => {
   try {
     logger.debug("Creating reply request received");
 
@@ -201,6 +202,8 @@ threadRouter.post("/threads/:threadId/replies", async (req, res, next) => {
     if (!auth.userId) {
       throw new UnauthorizedError("Unauthorized");
     }
+    logger.debug(`Auth userId: ${auth.userId}`);
+    logger.debug(`Auth sessionId: ${auth.sessionId}`);
 
     const threadId = Number(req.params.threadId);
 
