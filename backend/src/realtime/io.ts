@@ -78,9 +78,7 @@ export function initIo(httpServer: HttpServer) {
           }
 
           // Prevent self messaging
-          if (senderUserId === recipientUserId) {
-            return;
-          }
+          if (senderUserId === recipientUserId) return;
 
           console.log("dm:send", senderUserId, recipientUserId);
 
@@ -99,6 +97,34 @@ export function initIo(httpServer: HttpServer) {
         } catch (err) {
           console.error(err);
         }
+      });
+
+      // Typing indicator event
+      socket.on("dm:typing", (payload: unknown) => {
+        const data = payload as {
+          recipientUserId?: number;
+          isTyping?: boolean;
+        };
+
+        const senderUserId = socket.data.userId;
+
+        if (!senderUserId) return;
+
+        const recipientUserId = Number(data?.recipientUserId);
+
+        if (!Number.isFinite(recipientUserId) || recipientUserId <= 0) {
+          return;
+        }
+
+        // Prevent self typing events
+        if (senderUserId === recipientUserId) return;
+
+        const recipientRoom = `dm:user:${recipientUserId}`;
+
+        io?.to(recipientRoom).emit("dm:typing", {
+          senderUserId,
+          isTyping: !!data?.isTyping,
+        });
       });
 
     } catch (err) {
