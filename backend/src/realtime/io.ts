@@ -24,6 +24,22 @@ function addOnlineUser(rawUserId: unknown, socketId: string) {
   }
 }
 
+function removeOnlineUser(rawUserId: unknown, socketId: string) {
+  const userId = Number(rawUserId);
+
+  if (!Number.isFinite(userId) || userId <= 0) return;
+
+  const existing = onlineUsers.get(userId);
+
+  if (!existing) return;
+
+  existing.delete(socketId);
+
+  if (existing.size === 0) {
+    onlineUsers.delete(userId);
+  }
+}
+
 function getOnlineUserIds(): number[] {
   return Array.from(onlineUsers.keys());
 }
@@ -157,6 +173,15 @@ export function initIo(httpServer: HttpServer) {
 
       // Broadcast updated online users
       broadcastPresence();
+
+      // Handle socket disconnection
+      socket.on("disconnect", () => {
+        removeOnlineUser(localUserId, socket.id);
+
+        broadcastPresence();
+
+        console.log(`[io disconnected]------> ${socket.id}`);
+      });
 
     } catch (err) {
       console.log(`[Error while socket connection]------> ${err}`);
