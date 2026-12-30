@@ -7,6 +7,33 @@ import { createDirectMessage } from "../modules/chat/chatService.js";
 
 let io: Server | null = null;
 
+// Track online users and their connected sockets
+const onlineUsers = new Map<number, Set<string>>();
+
+function addOnlineUser(rawUserId: unknown, socketId: string) {
+  const userId = Number(rawUserId);
+
+  if (!Number.isFinite(userId) || userId <= 0) return;
+
+  const existing = onlineUsers.get(userId);
+
+  if (existing) {
+    existing.add(socketId);
+  } else {
+    onlineUsers.set(userId, new Set([socketId]));
+  }
+}
+
+function getOnlineUserIds(): number[] {
+  return Array.from(onlineUsers.keys());
+}
+
+function broadcastPresence() {
+  io?.emit("presence:update", {
+    onlineUserIds: getOnlineUserIds(),
+  });
+}
+
 export function initIo(httpServer: HttpServer) {
   if (io) return io;
 
@@ -77,7 +104,6 @@ export function initIo(httpServer: HttpServer) {
             return;
           }
 
-          // Prevent self messaging
           if (senderUserId === recipientUserId) return;
 
           console.log("dm:send", senderUserId, recipientUserId);
@@ -116,7 +142,6 @@ export function initIo(httpServer: HttpServer) {
           return;
         }
 
-        // Prevent self typing events
         if (senderUserId === recipientUserId) return;
 
         const recipientRoom = `dm:user:${recipientUserId}`;
@@ -126,6 +151,12 @@ export function initIo(httpServer: HttpServer) {
           isTyping: !!data?.isTyping,
         });
       });
+
+      // Add user to online users
+      addOnlineUser(localUserId, socket.id);
+
+      // Broadcast updated online users
+      broadcastPresence();
 
     } catch (err) {
       console.log(`[Error while socket connection]------> ${err}`);
