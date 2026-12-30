@@ -208,3 +208,20 @@ export async function markNotificationRead(params: {
     [notificationId, userId]
   );
 }
+
+
+export async function markAllNotificationsRead(params: {
+  userId: number;
+}) {
+  const { userId } = params;
+
+  await query(
+    `
+      UPDATE notifications
+      SET read_at = NOW()
+      WHERE user_id = $1
+        AND read_at IS NULL
+    `,
+    [userId]
+  );
+}
