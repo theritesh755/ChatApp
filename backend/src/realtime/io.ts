@@ -1,7 +1,9 @@
 
 import { Server } from "socket.io";
 import { Server as HttpServer } from "http";
-import { getUserFromClerk } from "../modules/users/user.service.js";
+
+import { getUserFromClerk } from "../modules/users/userService.js";
+import { createDirectMessage } from "../modules/chat/chatService.js";
 
 let io: Server | null = null;
 
@@ -55,6 +57,49 @@ export function initIo(httpServer: HttpServer) {
       console.log(`[Socket authenticated] User: ${localUserId}`);
       console.log(`[Socket joined] ${notiRoom}`);
       console.log(`[Socket joined] ${dmRoom}`);
+
+      // Direct message event
+      socket.on("dm:send", async (payload: unknown) => {
+        try {
+          const data = payload as {
+            recipientUserId?: number;
+            body?: string;
+            imageUrl?: string;
+          };
+
+          const senderUserId = socket.data.userId;
+
+          if (!senderUserId) return;
+
+          const recipientUserId = Number(data?.recipientUserId);
+
+          if (!Number.isFinite(recipientUserId) || recipientUserId <= 0) {
+            return;
+          }
+
+          // Prevent self messaging
+          if (senderUserId === recipientUserId) {
+            return;
+          }
+
+          console.log("dm:send", senderUserId, recipientUserId);
+
+          const message = await createDirectMessage({
+            senderUserId,
+            recipientUserId,
+            body: data?.body ?? "",
+            imageUrl: data?.imageUrl ?? null,
+          });
+
+          const senderRoom = `dm:user:${senderUserId}`;
+          const recipientRoom = `dm:user:${recipientUserId}`;
+
+          io?.to(senderRoom).to(recipientRoom).emit("dm:message", message);
+
+        } catch (err) {
+          console.error(err);
+        }
+      });
 
     } catch (err) {
       console.log(`[Error while socket connection]------> ${err}`);
