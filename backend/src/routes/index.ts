@@ -14,6 +14,6 @@ apiRouter.use("/me", (req, _res, next) => {
 }, userRouter);
 
 apiRouter.use("/", threadRouter);
-apiRouter.use("/", notificationRouter);
+apiRouter.use("/notifications", notificationRouter);
 
 logger.info("API routes registered successfully");
