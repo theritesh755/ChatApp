@@ -10,11 +10,7 @@ let io: Server | null = null;
 // Track online users and their connected sockets
 const onlineUsers = new Map<number, Set<string>>();
 
-function addOnlineUser(rawUserId: unknown, socketId: string) {
-  const userId = Number(rawUserId);
-
-  if (!Number.isFinite(userId) || userId <= 0) return;
-
+function addOnlineUser(userId: number, socketId: string): void {
   const existing = onlineUsers.get(userId);
 
   if (existing) {
@@ -24,11 +20,7 @@ function addOnlineUser(rawUserId: unknown, socketId: string) {
   }
 }
 
-function removeOnlineUser(rawUserId: unknown, socketId: string) {
-  const userId = Number(rawUserId);
-
-  if (!Number.isFinite(userId) || userId <= 0) return;
-
+function removeOnlineUser(userId: number, socketId: string): void {
   const existing = onlineUsers.get(userId);
 
   if (!existing) return;
@@ -44,13 +36,13 @@ function getOnlineUserIds(): number[] {
   return Array.from(onlineUsers.keys());
 }
 
-function broadcastPresence() {
+function broadcastPresence(): void {
   io?.emit("presence:update", {
     onlineUserIds: getOnlineUserIds(),
   });
 }
 
-export function initIo(httpServer: HttpServer) {
+export function initIo(httpServer: HttpServer): Server {
   if (io) return io;
 
   io = new Server(httpServer, {
@@ -75,8 +67,6 @@ export function initIo(httpServer: HttpServer) {
       const profile = await getUserFromClerk(clerkUserId);
 
       const localUserId = Number(profile.user.id);
-      const displayName = profile.user.displayName ?? null;
-      const handle = profile.user.handle ?? null;
 
       if (!Number.isFinite(localUserId) || localUserId <= 0) {
         console.log(`[Invalid user id]------> ${socket.id}`);
@@ -84,18 +74,18 @@ export function initIo(httpServer: HttpServer) {
         return;
       }
 
-      // Store authenticated user information
+      if (!socket.connected) return;
+
       socket.data.userId = localUserId;
-      socket.data.displayName = displayName;
-      socket.data.handle = handle;
+      socket.data.displayName = profile.user.displayName ?? null;
+      socket.data.handle = profile.user.handle ?? null;
 
-      // Join notification room
+      // Join notification and DM rooms
       const notiRoom = `notifications:user:${localUserId}`;
-      socket.join(notiRoom);
-
-      // Join direct message room
       const dmRoom = `dm:user:${localUserId}`;
-      socket.join(dmRoom);
+
+      await socket.join(notiRoom);
+      await socket.join(dmRoom);
 
       console.log(`[Socket authenticated] User: ${localUserId}`);
       console.log(`[Socket joined] ${notiRoom}`);
@@ -111,18 +101,15 @@ export function initIo(httpServer: HttpServer) {
           };
 
           const senderUserId = socket.data.userId;
+          const recipientUserId = Number(data?.recipientUserId);
 
           if (!senderUserId) return;
-
-          const recipientUserId = Number(data?.recipientUserId);
 
           if (!Number.isFinite(recipientUserId) || recipientUserId <= 0) {
             return;
           }
 
           if (senderUserId === recipientUserId) return;
-
-          console.log("dm:send", senderUserId, recipientUserId);
 
           const message = await createDirectMessage({
             senderUserId,
@@ -135,9 +122,8 @@ export function initIo(httpServer: HttpServer) {
           const recipientRoom = `dm:user:${recipientUserId}`;
 
           io?.to(senderRoom).to(recipientRoom).emit("dm:message", message);
-
         } catch (err) {
-          console.error(err);
+          console.error("[dm:send error]", err);
         }
       });
 
@@ -149,10 +135,9 @@ export function initIo(httpServer: HttpServer) {
         };
 
         const senderUserId = socket.data.userId;
+        const recipientUserId = Number(data?.recipientUserId);
 
         if (!senderUserId) return;
-
-        const recipientUserId = Number(data?.recipientUserId);
 
         if (!Number.isFinite(recipientUserId) || recipientUserId <= 0) {
           return;
@@ -160,21 +145,19 @@ export function initIo(httpServer: HttpServer) {
 
         if (senderUserId === recipientUserId) return;
 
-        const recipientRoom = `dm:user:${recipientUserId}`;
-
-        io?.to(recipientRoom).emit("dm:typing", {
+        io?.to(`dm:user:${recipientUserId}`).emit("dm:typing", {
           senderUserId,
-          isTyping: !!data?.isTyping,
+          isTyping: Boolean(data?.isTyping),
         });
       });
 
       // Add user to online users
       addOnlineUser(localUserId, socket.id);
 
-      // Broadcast updated online users
+      // Broadcast presence update
       broadcastPresence();
 
-      // Handle socket disconnection
+      // Handle disconnection
       socket.on("disconnect", () => {
         removeOnlineUser(localUserId, socket.id);
 
@@ -182,12 +165,16 @@ export function initIo(httpServer: HttpServer) {
 
         console.log(`[io disconnected]------> ${socket.id}`);
       });
-
     } catch (err) {
-      console.log(`[Error while socket connection]------> ${err}`);
+      console.error("[Socket connection error]", err);
       socket.disconnect(true);
     }
   });
 
+  return io;
+}
+
+// Export Socket.IO instance
+export function getIo(): Server | null {
   return io;
 }
